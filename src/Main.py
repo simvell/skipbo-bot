@@ -1,6 +1,6 @@
 import random
 
-import skipbo_ai
+from src import skipbo_ai, skipbo_nn
 
 
 class Card:
@@ -64,7 +64,6 @@ def setup_game(players_info):
     return deck, players, building_piles
 
 
-
 def build(card, building_piles):
     for pile in building_piles:
         if not pile and (card.value == 1 or card.is_skipbo()):
@@ -79,21 +78,58 @@ def build(card, building_piles):
     return False
 
 
-def play_turn(player, deck, building_piles):
+def get_game_state(current_player_index, players, building_piles):
+    state = {
+        "players": [],
+        "building_piles": []
+    }
+
+    # Add the state of each building pile
+    for pile in building_piles:
+        state["building_piles"].append([card.value for card in pile])
+
+    # Add the state of each player
+    for i, player in enumerate(players):
+        player_state = {
+            "stockpile_top": player.stockpile[-1].value if player.stockpile else None,
+            "stockpile_size": len(player.stockpile),
+            "discard_piles": [[card.value for card in pile] for pile in player.discard_piles]
+        }
+
+        # For the current player, add the hand
+        if i == current_player_index:
+            player_state["hand"] = [card.value for card in player.hand]
+            player_state["is_current_player"] = True
+        else:
+            player_state["hand"] = None
+            player_state["is_current_player"] = False
+
+        state["players"].append(player_state)
+
+    return state
+
+
+def play_turn(current_player_index, players, deck, building_piles, action_input):
+    player = players[current_player_index]
     player.draw_hand(deck)
     log_state(building_piles, player)
 
     while True:
-        if player.player_type == "AI":
-            action_input = skipbo_ai.ai_action(player, building_piles)
-        elif player.player_type == "Human":
-            action_input = input("Enter your action (e.g., 'BS002' to build from stock to pile 2): ").strip().upper()
-        else:
-            raise Exception("The deck is out of cards!")
+        if not action_input:
+            if player.player_type == "AI":
+                action_input = skipbo_ai.ai_action(player, building_piles)
+            elif player.player_type == "NN":
+                game_state = get_game_state(current_player_index, players, building_piles)
+                action_input = skipbo_nn.predict_action(game_state)
+            elif player.player_type == "Human":
+                action_input = input("Enter your action (e.g., 'BS002' to build from stock to pile 2): ").strip().upper()
+            else:
+                raise Exception("The deck is out of cards!")
 
         if parse_and_execute_action(action_input, player, deck, building_piles):
-            break
+            return deck, players, building_piles
         else:
+            action_input = None
             log_state(building_piles, player)
 
 
@@ -217,14 +253,12 @@ def play_game(players_info):
 
     turn_count = 0
     while not is_game_over(players):
-        current_player = players[turn_count % len(players)]
+        current_player_index = turn_count % len(players)
 
         # Play current player's turn with detailed logging
-        play_turn(current_player, deck, building_piles)
+        play_turn(current_player_index, players, deck, building_piles, None)
 
         turn_count += 1
 
 
 play_game([("Simon", "AI"), ("AI_Player", "AI")])
-
-
