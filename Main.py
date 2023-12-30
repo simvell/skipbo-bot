@@ -48,46 +48,6 @@ class Player:
         return False
 
 
-def draw_action(player, deck):
-    if len(player.hand) < 5:
-        player.draw_hand(deck)
-        return True
-    return False
-
-
-def build_from_hand(player, building_piles):
-    for card in player.hand[:]:  # Iterate over a copy of the hand
-        if build(card, building_piles):
-            player.hand.remove(card)
-            return True
-    return False
-
-
-def build_from_discard(player, building_piles):
-    for discard_pile in player.discard_piles:
-        if discard_pile:  # Check if the discard pile is not empty
-            top_card = discard_pile[-1]
-            if build(top_card, building_piles):
-                discard_pile.pop()  # Remove the card from the discard pile
-                print(f"{player.name} built {top_card} from discard pile to building pile")
-                return True  # Return true if a card is successfully played
-    return False  # Return false if no card could be played
-
-
-def build_from_stock(player, building_piles):
-    if player.stockpile and build(player.stockpile[-1], building_piles):
-        print(f"{player.name} played {player.stockpile[-1]} from stockpile to building pile")
-        player.stockpile.pop()
-        return True
-    return False
-
-
-def shuffle_pile_back_into_deck(pile, deck):
-    random.shuffle(pile)
-    deck.add_cards(pile)
-    pile.clear()
-
-
 def setup_game(player_names):
     deck = Deck()
     players = [Player(name) for name in player_names]
@@ -114,43 +74,6 @@ def build(card, building_piles):
                 pile.append(card)
                 return True
     return False
-
-
-def play_ai_turn(player, deck, building_piles):
-    log_state(building_piles, player)
-
-    action_taken = True
-    while action_taken:
-        action_taken = False
-
-        # Draw action if hand is empty
-        if len(player.hand) == 0:
-            player.draw_hand(deck)
-            action_taken = True
-
-        # Try to play the top card of the stockpile
-        if build_from_stock(player, building_piles):
-            if not player.stockpile:
-                print(f"\n{player.name} wins the game!")
-                return
-            attempt_shuffle_full_pile(building_piles, deck)
-            action_taken = True
-
-        # Try to play from hand
-        if build_from_hand(player, building_piles):
-            attempt_shuffle_full_pile(building_piles, deck)
-            print(f"{player.name} built from hand")
-            action_taken = True
-
-        # Try to play from discard pile
-        if build_from_discard(player, building_piles):
-            attempt_shuffle_full_pile(building_piles, deck)
-            print(f"{player.name} built from discard pile")
-            action_taken = True
-
-    if player.hand:  # Ensure there is a card to discard
-        if player.discard(player.hand[0], 0):
-            print(f"{player.name} discarded a card")
 
 
 def play_turn(player, deck, building_piles):
@@ -236,7 +159,7 @@ def execute_action(action_type, from_pile, pile_index, card_index, to_pile_index
     attempt_shuffle_full_pile(building_piles, deck)
 
     # Check for win after build or discard action
-    if check_for_win(player):
+    if not player.stockpile:
         print(f"{player.name} has won the game!")
         return True  # End the game if the player has won
 
@@ -253,10 +176,6 @@ def can_build(card, building_pile):
             # Play a Skip-Bo card or the next sequential card
             return True
     return False
-
-
-def check_for_win(player):
-    return not player.stockpile  # Player wins if stockpile is empty
 
 
 def log_state(building_piles, player):
@@ -279,7 +198,9 @@ def log_state(building_piles, player):
 def attempt_shuffle_full_pile(building_piles, deck):
     for pile in building_piles:
         if len(pile) == 12:
-            shuffle_pile_back_into_deck(pile, deck)
+            random.shuffle(pile)
+            deck.add_cards(pile)
+            pile.clear()
             print(f"A completed pile was shuffled back into the deck.")
 
 
