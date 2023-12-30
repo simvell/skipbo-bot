@@ -112,7 +112,12 @@ def get_game_state(current_player_index, players, building_piles):
 def play_turn(current_player_index, players, deck, building_piles, action_input):
     player = players[current_player_index]
     player.draw_hand(deck)
-    log_state(building_piles, player)
+
+    training_mode = False
+    if action_input:
+        training_mode = True
+    else:
+        log_state(building_piles, player)
 
     while True:
         if not action_input:
@@ -129,8 +134,11 @@ def play_turn(current_player_index, players, deck, building_piles, action_input)
         if parse_and_execute_action(action_input, player, deck, building_piles):
             return deck, players, building_piles
         else:
-            action_input = None
-            log_state(building_piles, player)
+            if training_mode:
+                return deck, players, building_piles
+            else:
+                action_input = None
+                log_state(building_piles, player)
 
 
 def parse_and_execute_action(action_input, player, deck, building_piles):
@@ -261,4 +269,4 @@ def play_game(players_info):
         turn_count += 1
 
 
-play_game([("Simon", "AI"), ("AI_Player", "AI")])
+#play_game([("Simon", "Human"), ("AI_Player", "NN")])
