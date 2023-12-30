@@ -1,5 +1,7 @@
 import random
 
+import skipbo_ai
+
 
 class Card:
     def __init__(self, value):
@@ -48,9 +50,9 @@ class Player:
         return False
 
 
-def setup_game(player_names):
+def setup_game(players_info):
     deck = Deck()
-    players = [Player(name) for name in player_names]
+    players = [Player(name, player_type) for name, player_type in players_info]
 
     # Initialize building piles
     building_piles = [[] for _ in range(4)]
@@ -60,6 +62,7 @@ def setup_game(player_names):
         player.stockpile = [deck.draw() for _ in range(30)]
 
     return deck, players, building_piles
+
 
 
 def build(card, building_piles):
@@ -80,17 +83,18 @@ def play_turn(player, deck, building_piles):
     player.draw_hand(deck)
     log_state(building_piles, player)
 
-    if player.player_type == "AI":
-        # Existing AI logic
-        ...
-    else:
-        # Human player logic
-        while True:
+    while True:
+        if player.player_type == "AI":
+            action_input = skipbo_ai.ai_action(player, building_piles)
+        elif player.player_type == "Human":
             action_input = input("Enter your action (e.g., 'BS002' to build from stock to pile 2): ").strip().upper()
-            if parse_and_execute_action(action_input, player, deck, building_piles):
-                break
-            else:
-                log_state(building_piles, player)
+        else:
+            raise Exception("The deck is out of cards!")
+
+        if parse_and_execute_action(action_input, player, deck, building_piles):
+            break
+        else:
+            log_state(building_piles, player)
 
 
 def parse_and_execute_action(action_input, player, deck, building_piles):
@@ -208,8 +212,8 @@ def is_game_over(players):
     return any(not player.stockpile for player in players)
 
 
-def play_game(player_names):
-    deck, players, building_piles = setup_game(player_names)
+def play_game(players_info):
+    deck, players, building_piles = setup_game(players_info)
 
     turn_count = 0
     while not is_game_over(players):
@@ -220,5 +224,7 @@ def play_game(player_names):
 
         turn_count += 1
 
-play_game(["Simon", "Johanna"])
+
+play_game([("Simon", "AI"), ("AI_Player", "AI")])
+
 
