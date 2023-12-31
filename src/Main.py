@@ -131,11 +131,11 @@ def play_turn(current_player_index, players, deck, building_piles, action_input)
             else:
                 raise Exception("The deck is out of cards!")
 
-        if parse_and_execute_action(action_input, player, deck, building_piles):
-            return deck, players, building_piles
+        if parse_and_execute_action(action_input, player, deck, building_piles): # This method returns True if turn is over
+            return deck, players, building_piles, True
         else:
             if training_mode:
-                return deck, players, building_piles
+                return deck, players, building_piles, False
             else:
                 action_input = None
                 log_state(building_piles, player)

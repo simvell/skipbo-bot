@@ -103,7 +103,6 @@ def update_model(batch, learning_rate, gamma=0.99, model=None):
     rewards = np.array(rewards)
     dones = np.array(dones)
 
-    print(next_states)
     # Predict Q-values for the next states
     q_values_next = model.predict(next_states)
 
