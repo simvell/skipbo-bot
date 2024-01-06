@@ -4,44 +4,54 @@ import numpy as np
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Embedding, Flatten, Dense, Dropout
+from tensorflow.keras.regularizers import l1
 
 
 def create_model(embedding_size, max_tokens, num_actions=61):
     model = Sequential([
-        Embedding(input_dim=max_tokens, output_dim=embedding_size, input_length=max_tokens),
+        Embedding(input_dim=max_tokens, output_dim=embedding_size, input_length=32),
         Flatten(),
-        Dense(128, activation='relu'),
+        Dense(256, activation='relu', kernel_regularizer=l1(0.001)),
         Dropout(0.5),
-        Dense(64, activation='relu'),
+        Dense(128, activation='relu', kernel_regularizer=l1(0.001)),
         Dense(num_actions, activation='softmax')
     ])
     return model
 
 
-def tokenize_game_state(game_state):
+def tokenize_game_state(game_state, max_hand_size=5, max_discard_piles=4):
     tokens = []
+    # Define placeholder tokens
+    no_card_token = token_map('no_card')
+    end_hand_token = token_map('end_hand')
+    end_discard_pile_token = token_map('end_discard_pile')
+
     # Add tokens for building piles
-    for pile in game_state["building_piles"]:
-        tokens.extend([token_map(card) for card in pile])
-        tokens.append(token_map('end_pile'))  # Mark the end of a pile
+    for top_card in game_state["building_piles"]:
+        tokens.append(token_map(top_card if top_card is not None else 'no_card'))
 
     # Add tokens for each player's state
     for player in game_state["players"]:
-        # Add tokens for player's hand, stockpile, and discard piles
-        if player["hand"] is not None:  # Hand is only available for the current player
-            tokens.extend([token_map(card) for card in player["hand"]])
-            tokens.append(token_map('end_hand'))  # Mark the end of the hand
+        # Process player's hand
+        hand_tokens = [token_map(card) for card in player["hand"]] if player["hand"] is not None else []
+        # Pad the hand to the max size and add end token
+        hand_tokens += [no_card_token] * (max_hand_size - len(hand_tokens))
+        hand_tokens.append(end_hand_token)
+        tokens.extend(hand_tokens)
 
-        tokens.append(token_map('stockpile_top'))
+        # Process stockpile
         tokens.append(token_map(player["stockpile_top"] if player["stockpile_top"] is not None else 'no_card'))
-
-        tokens.append(token_map('stockpile_size'))
         tokens.append(token_map(player["stockpile_size"]))
 
-        for discard_pile in player["discard_piles"]:
-            tokens.extend([token_map(card) for card in discard_pile])
-            tokens.append(token_map('end_discard_pile'))  # Mark the end of a discard pile
+        # Process discard piles
+        for top_card in player["discard_piles"]:
+            tokens.append(token_map(top_card if top_card is not None else 'no_card'))
+        # Pad the discard piles to the max size
+        for _ in range(max_discard_piles - len(player["discard_piles"])):
+            tokens.append(no_card_token)
+            tokens.append(end_discard_pile_token)
 
+        # Add token indicating whether this is the current player
         tokens.append(token_map('is_current_player'))
         tokens.append(token_map(1 if player["is_current_player"] else 0))
 
@@ -54,15 +64,15 @@ def token_map(item):
         return item  # Use the card value as the token
 
     token_dict = {
-        'stockpile_top': 200,
-        'stockpile_size': 201,
-        'end_pile': 202,
-        'end_hand': 203,
-        'end_discard_pile': 204,
-        'is_current_player': 205,
-        'no_card': 206
+        'stockpile_top': 41,
+        'stockpile_size': 42,
+        'end_pile': 43,
+        'end_hand': 44,
+        'end_discard_pile': 45,
+        'is_current_player': 46,
+        'no_card': 47
     }
-    return token_dict.get(item, 207)  # 207 as a default token
+    return token_dict.get(item, 48)
 
 
 def pad_tokens(tokens, max_length):
@@ -73,22 +83,24 @@ def load_default_model():
     return tf.keras.models.load_model('../models/model0')
 
 
-def predict_action(game_state, model=None, max_tokens=220):
+def predict_action(game_state, model=None, max_tokens=32):
     if model is None:
-        model = load_default_model()
+        model = load_default_model() # This should be made more efficient
 
-    if random.random() < 0.3:  # With probability epsilon, choose a random action
-        return random.choice(list(index_to_action.values()))
+    if random.random() < 0.95:  # With probability epsilon, choose a random action
+        return False, random.choice(list(index_to_action.values()))
 
     tokens = tokenize_game_state(game_state)
     processed_state = pad_tokens(tokens, max_tokens)
     predictions = model.predict(np.array([processed_state]))  # Ensure correct input shape
     action_index = np.argmax(predictions, axis=1)[0]
+    action = index_to_action.get(action_index, 'default_action')
+    print("predicted", action)
 
-    return index_to_action.get(action_index, 'default_action')
+    return True, action
 
 
-def update_model(batch, learning_rate, gamma=0.99, model=None):
+def update_model(batch, gamma=0.8, model=None):
     if model is None:
         model = load_default_model()
 
@@ -96,8 +108,8 @@ def update_model(batch, learning_rate, gamma=0.99, model=None):
     states, actions, rewards, next_states, dones = zip(*batch)
 
     # Convert to numpy arrays for processing
-    states = np.array([pad_tokens(tokenize_game_state(state), 220) for state in states])
-    next_states = np.array([pad_tokens(tokenize_game_state(state), 220) for state in next_states])
+    states = np.array([pad_tokens(tokenize_game_state(state), 32) for state in states])
+    next_states = np.array([pad_tokens(tokenize_game_state(state), 32) for state in next_states])
     actions = np.array(actions)
     action_indices = [action_to_index[action] for action in actions]
     rewards = np.array(rewards)

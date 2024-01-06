@@ -84,26 +84,31 @@ def get_game_state(current_player_index, players, building_piles):
         "building_piles": []
     }
 
-    # Add the state of each building pile
+    # Process each building pile to get the top card
     for pile in building_piles:
-        state["building_piles"].append([card.value for card in pile])
+        if pile:
+            top_card = pile[-1]
+            # If the top card is a Skip-Bo card, use the pile's size as its value
+            if top_card.is_skipbo():
+                state["building_piles"].append(len(pile))
+            else:
+                state["building_piles"].append(top_card.value)
+        else:
+            # If the pile is empty, append None
+            state["building_piles"].append(None)
+
+    # Reorder players so that the current player is always first
+    ordered_players = players[current_player_index:] + players[:current_player_index]
 
     # Add the state of each player
-    for i, player in enumerate(players):
+    for player in ordered_players:
         player_state = {
             "stockpile_top": player.stockpile[-1].value if player.stockpile else None,
             "stockpile_size": len(player.stockpile),
-            "discard_piles": [[card.value for card in pile] for pile in player.discard_piles]
+            "discard_piles": [pile[-1].value if pile else None for pile in player.discard_piles],
+            "hand": [card.value for card in player.hand] if player == ordered_players[0] else None,
+            "is_current_player": player == ordered_players[0]
         }
-
-        # For the current player, add the hand
-        if i == current_player_index:
-            player_state["hand"] = [card.value for card in player.hand]
-            player_state["is_current_player"] = True
-        else:
-            player_state["hand"] = None
-            player_state["is_current_player"] = False
-
         state["players"].append(player_state)
 
     return state
@@ -125,7 +130,7 @@ def play_turn(current_player_index, players, deck, building_piles, action_input)
                 action_input = skipbo_ai.ai_action(player, building_piles)
             elif player.player_type == "NN":
                 game_state = get_game_state(current_player_index, players, building_piles)
-                action_input = skipbo_nn.predict_action(game_state)
+                action_input = skipbo_nn.predict_action(game_state)[0]
             elif player.player_type == "Human":
                 action_input = input("Enter your action (e.g., 'BS002' to build from stock to pile 2): ").strip().upper()
             else:
