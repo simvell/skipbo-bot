@@ -4,16 +4,18 @@ import numpy as np
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Embedding, Flatten, Dense, Dropout
-from tensorflow.keras.regularizers import l1
+from tensorflow.keras.regularizers import l2
 
 
 def create_model(embedding_size, max_tokens, num_actions=61):
     model = Sequential([
-        Embedding(input_dim=max_tokens, output_dim=embedding_size, input_length=32),
+        Embedding(input_dim=max_tokens, output_dim=embedding_size, input_length=18),
         Flatten(),
-        Dense(256, activation='relu', kernel_regularizer=l1(0.001)),
-        Dropout(0.5),
-        Dense(128, activation='relu', kernel_regularizer=l1(0.001)),
+        Dense(1024, activation='relu', kernel_regularizer=l2(0.01)),
+        Dropout(0.3),
+        Dense(512, activation='relu', kernel_regularizer=l2(0.01)),
+        Dropout(0.3),
+        Dense(256, activation='relu'),
         Dense(num_actions, activation='softmax')
     ])
     return model
@@ -24,7 +26,6 @@ def tokenize_game_state(game_state, max_hand_size=5, max_discard_piles=4):
     # Define placeholder tokens
     no_card_token = token_map('no_card')
     end_hand_token = token_map('end_hand')
-    end_discard_pile_token = token_map('end_discard_pile')
 
     # Add tokens for building piles
     for top_card in game_state["building_piles"]:
@@ -44,12 +45,14 @@ def tokenize_game_state(game_state, max_hand_size=5, max_discard_piles=4):
         tokens.append(token_map(player["stockpile_size"]))
 
         # Process discard piles
+        discard_pile_tokens = []
         for top_card in player["discard_piles"]:
-            tokens.append(token_map(top_card if top_card is not None else 'no_card'))
-        # Pad the discard piles to the max size
-        for _ in range(max_discard_piles - len(player["discard_piles"])):
-            tokens.append(no_card_token)
-            tokens.append(end_discard_pile_token)
+            discard_pile_tokens.append(token_map(top_card if top_card is not None else 'no_card'))
+
+        # Pad the discard piles to ensure there are always max_discard_piles represented
+        while len(discard_pile_tokens) < max_discard_piles:
+            discard_pile_tokens.append(no_card_token)
+        tokens.extend(discard_pile_tokens)
 
         # Add token indicating whether this is the current player
         tokens.append(token_map('is_current_player'))
@@ -83,11 +86,11 @@ def load_default_model():
     return tf.keras.models.load_model('../models/model0')
 
 
-def predict_action(game_state, model=None, max_tokens=32):
+def predict_action(game_state, model=None, max_tokens=18):
     if model is None:
         model = load_default_model() # This should be made more efficient
 
-    if random.random() < 0.95:  # With probability epsilon, choose a random action
+    if random.random() < 0.99:  # With probability epsilon, choose a random action
         return False, random.choice(list(index_to_action.values()))
 
     tokens = tokenize_game_state(game_state)
@@ -100,7 +103,7 @@ def predict_action(game_state, model=None, max_tokens=32):
     return True, action
 
 
-def update_model(batch, gamma=0.8, model=None):
+def update_model(batch, gamma=0.97, model=None):
     if model is None:
         model = load_default_model()
 
@@ -108,8 +111,8 @@ def update_model(batch, gamma=0.8, model=None):
     states, actions, rewards, next_states, dones = zip(*batch)
 
     # Convert to numpy arrays for processing
-    states = np.array([pad_tokens(tokenize_game_state(state), 32) for state in states])
-    next_states = np.array([pad_tokens(tokenize_game_state(state), 32) for state in next_states])
+    states = np.array([pad_tokens(tokenize_game_state(state), 18) for state in states])
+    next_states = np.array([pad_tokens(tokenize_game_state(state), 18) for state in next_states])
     actions = np.array(actions)
     action_indices = [action_to_index[action] for action in actions]
     rewards = np.array(rewards)
@@ -134,6 +137,7 @@ def update_model(batch, gamma=0.8, model=None):
 
         # Calculate loss between target Q-values and the Q-values of taken actions
         loss = tf.keras.losses.mean_squared_error(q_targets, q_action)
+        print('Loss', loss)
 
     # Calculate and apply gradients
     gradients = tape.gradient(loss, model.trainable_variables)

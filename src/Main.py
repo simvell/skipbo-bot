@@ -64,6 +64,46 @@ def setup_game(players_info):
     return deck, players, building_piles
 
 
+def setup_game_with_more_legal_moves(players_info):
+    deck = Deck()
+    players = [Player(name, player_type) for name, player_type in players_info]
+
+    # Initialize building piles with legal sequential order, ranging from empty to full (11 cards)
+    building_piles = []
+    for _ in range(4):
+        pile_height = random.randint(0, 11)  # Pile height can now be from 0 (empty) to 11
+        if pile_height == 0:
+            pile = []  # An empty pile
+        else:
+            pile = [Card(1)]  # Start with a '1' card
+            for i in range(1, pile_height):
+                next_card_value = (pile[-1].value % 12) + 1
+                # Randomly decide if the next card should be a Skip-Bo card
+                if random.choice([True, False]):
+                    pile.append(Card(0))  # Append a Skip-Bo card
+                else:
+                    pile.append(Card(next_card_value))  # Sequentially add the next card
+
+        building_piles.append(pile)
+
+    # Deal stockpiles (30 cards each player)
+    for player in players:
+        player.stockpile = [deck.draw() for _ in range(30)]
+
+    # Populate each player's hand ensuring there is a legal move
+    for player in players:
+        while len(player.hand) < 5:
+            card = deck.draw()
+            # Check if the card can be played on any building pile
+            if any(can_build(card, pile) for pile in building_piles):
+                player.hand.append(card)
+            else:
+                # If the card cannot be played, put it at the bottom of the deck
+                deck.add_cards([card])
+
+    return deck, players, building_piles
+
+
 def build(card, building_piles):
     for pile in building_piles:
         if not pile and (card.value == 1 or card.is_skipbo()):
